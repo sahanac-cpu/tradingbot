@@ -4,7 +4,7 @@ Every time the strategy finds a setup, the learner describes the market in numbe
 (features), and when the trade closes it learns whether that kind of setup won or lost.
 After enough trades it starts skipping setups it predicts will lose.
 
-It's online logistic regression written in plain Python: no Claude, no internet, no
+It's online logistic regression written in plain Python: no internet, no
 extra libraries. Its memory is saved in model.json, so it keeps learning across days.
 """
 from __future__ import annotations

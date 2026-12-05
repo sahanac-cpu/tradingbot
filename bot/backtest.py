@@ -369,7 +369,7 @@ def main():
         for t in final:
             w.writerow({k: (round(v, 4) if isinstance(v, float) else v) for k, v in t.items()})
     open("backtest_report.txt", "w").write("\n".join(out) + "\n")
-    print("\nsaved backtest_report.txt and backtest_trades.csv - paste the report to Claude for code changes")
+    print("\nsaved backtest_report.txt and backtest_trades.csv")
 
 
 if __name__ == "__main__":
