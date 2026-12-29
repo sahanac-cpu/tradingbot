@@ -77,3 +77,12 @@ learning across restarts.
 - Changed your keys: `bash scripts/install_mac.sh --new-keys`
 
 It stops only if the Mac is shut down, logged out, or the lid is closed while on battery.
+
+## Daily report on GitHub
+At 4:05 PM ET on weekdays the bot writes `reports/YYYY-MM-DD.md` and `reports/latest.md`
+(account equity, total P&L, every real trade with its reason, strategy leaderboard) and pushes them
+to GitHub, so you can check results from any device. Run it once by hand first so git can sign in:
+```
+python -m bot.daily_report --aggressive     # or without --aggressive in normal mode
+```
+Turn it off with `--no-report`.

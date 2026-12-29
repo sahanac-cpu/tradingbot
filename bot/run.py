@@ -16,11 +16,11 @@ position, max 10 real trades a day, ETFs only 9:50-15:30 ET and flat by 15:50, n
 trades after -1% on the day. Crypto is simulation-only (fees are larger than 1-min moves).
 """
 from __future__ import annotations
-import argparse, json, os, random, re, time, webbrowser
+import argparse, json, os, random, re, threading, time, webbrowser
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from .paper import PaperBroker
-from . import feeds, dashboard, arena
+from . import feeds, dashboard, arena, daily_report
 from .quant import STRATEGIES
 from .learner import Learner, features
 from .review import Reviewer
@@ -53,6 +53,7 @@ def main():
                          "25 trades/day, -6%% daily stop, champion = best strategy even if it's losing")
     ap.add_argument("--stocks", action="store_true",
                     help="trade popular individual stocks: " + " ".join(STOCKS))
+    ap.add_argument("--no-report", action="store_true", help="don't push the 4:05 PM daily report to GitHub")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--replay", action="store_true")
     ap.add_argument("--reset", action="store_true")
@@ -380,6 +381,12 @@ def main():
                     st["halted"] = True
                     log("DAILY LOSS LIMIT HIT - no new real trades today", "bad")
         mins = now.hour * 60 + now.minute
+        if (not a.replay and not a.no_report and now.weekday() < 5 and mins >= 965
+                and st.get("reported") != now.date()):
+            st["reported"] = now.date()        # 4:05 PM ET: write + push the daily report
+            threading.Thread(target=daily_report.run, daemon=True,
+                             kwargs=dict(day=str(now.date()), mode="aggressive" if a.aggressive else "normal",
+                                         log=log)).start()
         for sym in allsyms:
             if sym in marks and ((not feeds.is_crypto(sym) and mins >= 950) or a.replay):
                 for n in names:
