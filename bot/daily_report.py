@@ -27,6 +27,10 @@ def _money(x):
 def build(day, mode):
     """Markdown report for `day` (YYYY-MM-DD), read from history/ in the current folder."""
     d = arena.load_day(day) or {}
+    if not d.get("champion"):   # no trades saved yet today: show who the bot picked
+        champ, _, note = arena.pick_champion(day, allow_losing=(mode == "aggressive"))
+        d.setdefault("champion", champ); d.setdefault("champion_note", note)
+        d["champion"] = d["champion"] or champ
     trades = d.get("trades", [])
     real = [t for t in trades if t.get("account") == "real"]
     real_ex = [t for t in real if t["side"] == "EXIT"]
