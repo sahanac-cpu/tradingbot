@@ -24,6 +24,47 @@ def _money(x):
     return f"{'-' if x < 0 else '+'}${abs(x):,.2f}"
 
 
+def sharpe(daily_pnl, capital=START_CASH):
+    """Annualized Sharpe ratio of daily P&L (risk-free rate taken as 0). None if too few days."""
+    r = [p / capital for p in daily_pnl]
+    if len(r) < 5:
+        return None
+    m = sum(r) / len(r)
+    sd = (sum((x - m) ** 2 for x in r) / (len(r) - 1)) ** 0.5
+    return None if sd == 0 else m / sd * 252 ** 0.5
+
+
+def max_drawdown(daily_pnl):
+    eq = peak = dd = 0.0
+    for p in daily_pnl:
+        eq += p; peak = max(peak, eq); dd = max(dd, peak - eq)
+    return dd
+
+
+def _equity_log(day, equity):
+    """Keep one equity value per day in history/equity.csv; return the daily P&L series."""
+    path = os.path.join(arena.HIST, "equity.csv")
+    rows = {}
+    if os.path.exists(path):
+        for line in open(path):
+            d_, _, v = line.strip().partition(",")
+            if d_ and v:
+                rows[d_] = float(v)
+    if equity is not None:
+        rows[day] = equity
+        os.makedirs(arena.HIST, exist_ok=True)
+        with open(path, "w") as f:
+            f.writelines(f"{k},{v:.2f}\n" for k, v in sorted(rows.items()))
+    vals = [v for _, v in sorted(rows.items())]
+    return [b - a for a, b in zip(vals, vals[1:])]
+
+
+def _fmt_sharpe(x, n):
+    if x is not None:
+        return f"{x:.2f}"
+    return f"n/a ({n}/5 days)" if n < 5 else "n/a (no variation)"
+
+
 def build(day, mode):
     """Markdown report for `day` (YYYY-MM-DD), read from history/ in the current folder."""
     d = arena.load_day(day) or {}
@@ -52,7 +93,10 @@ def build(day, mode):
         lines += [f"| Alpaca paper equity | **${equity:,.2f}** |",
                   f"| Total P&L since start ($100k) | **{_money(equity - START_CASH)}** "
                   f"({(equity / START_CASH - 1) * 100:+.2f}%) |"]
-    lines += [f"| Today's real-account P&L (closed trades) | {_money(day_pnl)} |",
+    acct = _equity_log(day, equity)
+    lines += [f"| Account Sharpe (daily, annualized) | {_fmt_sharpe(sharpe(acct), len(acct))} |",
+              f"| Account max drawdown (tracked days) | -${max_drawdown(acct):,.2f} |",
+              f"| Today's real-account P&L (closed trades) | {_money(day_pnl)} |",
               f"| Real trades today | {len(real_ex)} closed, {sum(t['pnl'] > 0 for t in real_ex)} won |",
               f"| Champion today | {d.get('champion') or 'none - sat out'} |", ""]
     if d.get("champion_note"):
@@ -72,12 +116,21 @@ def build(day, mode):
 
     today = arena.arena_stats(trades)
     ten = arena.score_table((datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).date())
+    series = {C.name: [] for C in STRATEGIES}           # daily simulated P&L, every saved day
+    for d_ in [x for x in arena.all_days() if x <= day]:
+        st_ = arena.arena_stats((arena.load_day(d_) or {}).get("trades", []))
+        for n_ in series:
+            series[n_].append(st_.get(n_, {"pnl": 0})["pnl"])
     lines += ["## Strategy leaderboard (simulated, ETFs/stocks only)", "",
-              "| Strategy | Today | Trades | Win % | Last 10 days | 10-day trades |", "|---|---|---|---|---|---|"]
+              f"Sharpe = annualized, from daily P&L on a $100k simulated account, over {len(series[STRATEGIES[0].name])} days.", "",
+              "| Strategy | Today | Trades | Win % | Last 10 days | 10-day trades | All days P&L | Sharpe | Max DD |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for C in sorted(STRATEGIES, key=lambda C: -ten[C.name]["pnl"]):
         n, t, tt = C.name, today.get(C.name, {"pnl": 0, "n": 0, "wins": 0}), ten[C.name]
         win = f"{100 * t['wins'] / t['n']:.0f}%" if t["n"] else "-"
-        lines.append(f"| {n} | {_money(t['pnl'])} | {t['n']} | {win} | {_money(tt['pnl'])} | {tt['n']} |")
+        sr = series[n]
+        lines.append(f"| {n} | {_money(t['pnl'])} | {t['n']} | {win} | {_money(tt['pnl'])} | {tt['n']} | "
+                     f"{_money(sum(sr))} | {_fmt_sharpe(sharpe(sr), len(sr))} | -${max_drawdown(sr):,.0f} |")
     lines.append("")
 
     reviews = [r for r in d.get("reviews", []) if r.get("real")]
