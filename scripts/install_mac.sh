@@ -21,8 +21,9 @@ rsync -a --exclude logs --exclude model.json --exclude account.json --exclude tr
 echo "bot copied to $DEST"
 
 if [ ! -f "$ENVF" ] || [ "$1" = "--new-keys" ]; then
-  read -r -p "Alpaca PAPER API key ID: " KEY
-  read -r -s -p "Alpaca PAPER secret key (hidden): " SECRET; echo
+  KEY=""; SECRET=""
+  while [ -z "$KEY" ]; do read -r -p "Alpaca PAPER API key ID (paste, then Enter): " KEY; done
+  while [ -z "$SECRET" ]; do read -r -s -p "Alpaca PAPER secret key (paste, then Enter - it stays hidden): " SECRET; echo; done
   printf 'APCA_API_KEY_ID=%s\nAPCA_API_SECRET_KEY=%s\n' "$KEY" "$SECRET" > "$ENVF"
   chmod 600 "$ENVF"
   echo "keys saved to $ENVF (only your user can read it)"
